@@ -37,5 +37,6 @@ fn main() {
     assert(kv_watch::resume(log, "ns/", 2, other) == 0 && other.sum == ack.sum);
     assert(kv_watch::next_change(log, other, 2, items) == 0 && other.offset == c.offset);
     assert(kv_watch::resume(log, "", 3, other) == 9 && other.revision == 5);
+    for rc in 11 { assert(kv_watch::watch_diagnostic(rc).len > 0); }
     assert(kv_watch::watch_diagnostic(9) == "history changed, reload snapshot"); print("E2E OK");
 }
