@@ -4,7 +4,7 @@ import .internal.watch_log;
 import .internal.watch_crc;
 struct Cursor { prefix: u8[..4096] = "", revision: i64 = 0, offset: i64 = 0, sum: u32 = 0 }
 struct Change { key: i64, value: i64, end: i64, deleted: bool }
-fn watch_diagnostic(rc: i64) -> const u8[:] {
+inline fn watch_diagnostic(rc: i64) -> const u8[:] {
     if rc == 8 { return "no matching revision"; } if rc == 9 { return "history changed, reload snapshot"; }
     if rc == 10 { return "increase limit to receive whole revision"; } return watch_log::batch_diagnostic(rc);
 }
@@ -24,11 +24,12 @@ fn next_change(log: const u8[:], cursor: Cursor&, limit: i64, out: Change[>..]&)
     var rows: watch_log::Row[>..] = []; var state = watch_log::Recovery { .. };
     let code = watch_log::replay(log, rows, state); if code != 0 { return code; } if state.torn { return 4; }
     var anchor = 0; var rev = 0; var end = 0; var draft: Change[>..] = [];
+    let pfx = cursor.prefix[..];
     for row in rows {
         if row.revision == cursor.revision { anchor = row.end + 4; }
         if row.revision <= cursor.revision { continue; }
         if rev != 0 && row.revision != rev { break; }
-        if starts_with(log[row.key..row.value], cursor.prefix) {
+        if starts_with(log[row.key..row.value], pfx) {
             rev = row.revision; draft.push(Change { row.key, row.value, row.end, row.deleted });
         }
         end = row.end + 4;
@@ -36,5 +37,5 @@ fn next_change(log: const u8[:], cursor: Cursor&, limit: i64, out: Change[>..]&)
     if (cursor.revision > 0 && anchor == 0) || cursor.offset != anchor || cursor.sum != watch_crc::checksum(log[..anchor]) { return 9; }
     if rev == 0 { return 8; } if draft.len > limit { return 10; }
     out.clear(); for item in draft { out.push(item); }
-    cursor.revision = rev; cursor.offset = end; cursor.sum = watch_crc::checksum(log[..end]); return 0;
+    cursor.revision = rev; cursor.offset = end; cursor.sum = watch_crc::update(cursor.sum, log[anchor..end]); return 0;
 }
